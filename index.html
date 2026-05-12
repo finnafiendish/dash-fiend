@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DashTrack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<style>
+:root {
+  --bg: #080810;
+  --s1: #10101e;
+  --s2: #18182a;
+  --s3: #20203a;
+  --acc: #e8ff47;
+  --acc2: #ff4f6e;
+  --acc3: #47c8ff;
+  --text: #eeeaf5;
+  --muted: #5a5875;
+  --border: #252540;
+  --green: #47ffb2;
+  --r: 10px;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;overflow-x:hidden;}
+
+/* NOISE TEXTURE */
+body::before{
+content:’’;position:fixed;inset:0;
+background-image:url(“data:image/svg+xml,%3Csvg viewBox=‘0 0 256 256’ xmlns=‘http://www.w3.org/2000/svg’%3E%3Cfilter id=‘noise’%3E%3CfeTurbulence type=‘fractalNoise’ baseFrequency=‘0.9’ numOctaves=‘4’ stitchTiles=‘stitch’/%3E%3C/filter%3E%3Crect width=‘100%25’ height=‘100%25’ filter=‘url(%23noise)’ opacity=‘0.03’/%3E%3C/svg%3E”);
+pointer-events:none;z-index:0;opacity:.4;
+}
+
+/* ── HEADER ── */
+header{
+position:sticky;top:0;z-index:200;
+background:rgba(8,8,16,0.92);
+backdrop-filter:blur(12px);
+border-bottom:1px solid var(–border);
+display:flex;align-items:center;justify-content:space-between;
+padding:14px 28px;
+}
+.logo{font-family:‘Bebas Neue’,sans-serif;font-size:2rem;letter-spacing:3px;color:var(–acc);line-height:1;}
+.logo sub{font-family:‘Space Mono’,monospace;font-size:0.55rem;color:var(–muted);letter-spacing:2px;display:block;margin-top:-4px;}
+.header-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.live-badge{
+display:flex;align-items:center;gap:7px;
+background:var(–s2);border:1px solid var(–border);
+border-radius:50px;padding:6px 14px;
+font-family:‘Space Mono’,monospace;font-size:0.65rem;color:var(–muted);
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(–muted);}
+.dot.live{background:var(–green);box-shadow:0 0 8px var(–green);animation:blink 1.4s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.3;}}
+.timer-text{color:var(–green);font-family:‘Space Mono’,monospace;font-size:.7rem;}
+.btn{
+padding:9px 20px;border-radius:50px;border:none;
+font-family:‘Space Mono’,monospace;font-size:.7rem;font-weight:700;
+letter-spacing:1px;cursor:pointer;transition:all .18s;
+}
+.btn-start{background:var(–acc);color:#000;}
+.btn-stop{background:transparent;color:var(–acc2);border:1.5px solid var(–acc2);}
+.btn:hover{transform:scale(1.04);filter:brightness(1.1);}
+.btn:disabled{opacity:.35;cursor:not-allowed;transform:none;}
+
+/* ── TABS ── */
+.tabs{
+display:flex;gap:0;
+background:var(–s1);
+border-bottom:1px solid var(–border);
+padding:0 28px;
+position:sticky;top:65px;z-index:150;
+}
+.tab{
+padding:14px 22px;font-size:.8rem;font-weight:500;
+color:var(–muted);border-bottom:2px solid transparent;
+cursor:pointer;transition:all .18s;letter-spacing:.5px;
+background:none;border-top:none;border-left:none;border-right:none;
+font-family:‘DM Sans’,sans-serif;
+}
+.tab:hover{color:var(–text);}
+.tab.active{color:var(–acc);border-bottom-color:var(–acc);}
+
+/* ── MAIN ── */
+main{max-width:1280px;margin:0 auto;padding:28px 24px;position:relative;z-index:1;}
+.page{display:none;}
+.page.active{display:block;}
+
+/* ── STAT CARDS ── */
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:26px;}
+.sc{
+background:var(–s1);border:1px solid var(–border);border-radius:var(–r);
+padding:18px 20px;transition:border-color .2s,transform .15s;
+position:relative;overflow:hidden;
+}
+.sc::before{
+content:’’;position:absolute;inset:0;
+background:linear-gradient(135deg,transparent 60%,rgba(232,255,71,.03) 100%);
+}
+.sc:hover{border-color:var(–acc);transform:translateY(-2px);}
+.sc-label{font-family:‘Space Mono’,monospace;font-size:.6rem;color:var(–muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;}
+.sc-val{font-family:‘Bebas Neue’,sans-serif;font-size:2.2rem;line-height:1;color:var(–text);}
+.sc-val.y{color:var(–acc);}
+.sc-val.g{color:var(–green);}
+.sc-val.r{color:var(–acc2);}
+.sc-val.b{color:var(–acc3);}
+.sc-sub{font-family:‘Space Mono’,monospace;font-size:.6rem;color:var(–muted);margin-top:4px;}
+
+/* ── PANELS ── */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+@media(max-width:780px){.grid2{grid-template-columns:1fr;}}
+.panel{background:var(–s1);border:1px solid var(–border);border-radius:var(–r);padding:22px;}
+.panel-title{
+font-family:‘Space Mono’,monospace;font-size:.62rem;
+color:var(–muted);letter-spacing:2.5px;text-transform:uppercase;
+margin-bottom:18px;display:flex;align-items:center;gap:10px;
+}
+.panel-title::after{content:’’;flex:1;height:1px;background:var(–border);}
+
+/* ── FORM ── */
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.f{display:flex;flex-direction:column;gap:5px;}
+.f.full{grid-column:1/-1;}
+label{font-family:‘Space Mono’,monospace;font-size:.6rem;color:var(–muted);letter-spacing:1px;}
+input[type=text],input[type=number]{
+background:var(–bg);border:1px solid var(–border);border-radius:7px;
+color:var(–text);font-family:‘Space Mono’,monospace;font-size:.8rem;
+padding:9px 12px;outline:none;transition:border-color .2s;width:100%;
+}
+input:focus{border-color:var(–acc);}
+input::placeholder{color:var(–muted);}
+.add-btn{
+grid-column:1/-1;margin-top:4px;padding:12px;
+background:var(–acc);color:#000;border:none;border-radius:8px;
+font-family:‘Space Mono’,monospace;font-size:.75rem;font-weight:700;
+letter-spacing:1px;cursor:pointer;transition:all .18s;
+}
+.add-btn:hover{background:#f5ff70;transform:translateY(-1px);}
+.add-btn:disabled{opacity:.35;cursor:not-allowed;transform:none;}
+
+/* ── DELIVERY LIST ── */
+.dlist{display:flex;flex-direction:column;gap:9px;max-height:360px;overflow-y:auto;padding-right:4px;}
+.dlist::-webkit-scrollbar{width:3px;}
+.dlist::-webkit-scrollbar-thumb{background:var(–border);border-radius:2px;}
+.di{
+background:var(–s2);border:1px solid var(–border);border-radius:8px;
+padding:13px 14px;display:flex;align-items:flex-start;gap:10px;
+animation:fadeUp .25s ease;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:translateY(0);}}
+.di-info{flex:1;}
+.di-name{font-weight:600;font-size:.9rem;margin-bottom:2px;}
+.di-meta{font-family:‘Space Mono’,monospace;font-size:.62rem;color:var(–muted);}
+.badges{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;}
+.badge{
+border-radius:4px;padding:2px 8px;
+font-family:‘Space Mono’,monospace;font-size:.6rem;
+background:var(–bg);border:1px solid var(–border);color:var(–muted);
+}
+.badge.g{border-color:var(–green);color:var(–green);}
+.badge.y{border-color:var(–acc);color:var(–acc);}
+.badge.b{border-color:var(–acc3);color:var(–acc3);}
+.di-del{background:none;border:none;color:var(–muted);cursor:pointer;font-size:.9rem;padding:3px;transition:color .15s;flex-shrink:0;}
+.di-del:hover{color:var(–acc2);}
+.empty{text-align:center;padding:36px 20px;color:var(–muted);font-family:‘Space Mono’,monospace;font-size:.7rem;line-height:2;}
+.empty-icon{font-size:2rem;margin-bottom:10px;}
+
+/* ── MAP ── */
+#map{height:380px;border-radius:8px;border:1px solid var(–border);}
+.map-bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+.mbtn{
+padding:6px 14px;border-radius:6px;border:1px solid var(–border);
+background:var(–bg);color:var(–muted);font-family:‘Space Mono’,monospace;
+font-size:.62rem;cursor:pointer;transition:all .18s;letter-spacing:1px;
+}
+.mbtn.active,.mbtn:hover{border-color:var(–acc);color:var(–acc);}
+
+/* ── HISTORY PAGE ── */
+.session-card{
+background:var(–s1);border:1px solid var(–border);border-radius:var(–r);
+margin-bottom:14px;overflow:hidden;
+}
+.sc-head{
+display:flex;align-items:center;justify-content:space-between;
+padding:16px 20px;cursor:pointer;transition:background .15s;
+}
+.sc-head:hover{background:var(–s2);}
+.sc-date{font-family:‘Bebas Neue’,sans-serif;font-size:1.3rem;color:var(–acc);letter-spacing:1px;}
+.sc-summary{font-family:‘Space Mono’,monospace;font-size:.65rem;color:var(–muted);}
+.sc-chevron{color:var(–muted);transition:transform .2s;}
+.sc-chevron.open{transform:rotate(180deg);}
+.sc-body{display:none;padding:0 20px 18px;}
+.sc-body.open{display:block;}
+.sc-table{width:100%;border-collapse:collapse;font-family:‘Space Mono’,monospace;font-size:.65rem;margin-top:10px;}
+.sc-table th{color:var(–muted);text-align:left;padding:6px 10px;border-bottom:1px solid var(–border);letter-spacing:1px;}
+.sc-table td{padding:7px 10px;border-bottom:1px solid rgba(37,37,64,.5);color:var(–text);}
+.sc-table tr:last-child td{border-bottom:none;}
+
+/* ── IMPORT/EXPORT BAR ── */
+.toolbar{
+display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap;align-items:center;
+}
+.tbtn{
+padding:9px 18px;border-radius:7px;border:1px solid var(–border);
+background:var(–s1);color:var(–text);font-family:‘Space Mono’,monospace;
+font-size:.65rem;letter-spacing:1px;cursor:pointer;transition:all .18s;
+}
+.tbtn:hover{border-color:var(–acc);color:var(–acc);}
+.tbtn.danger:hover{border-color:var(–acc2);color:var(–acc2);}
+.tbtn-file{position:relative;overflow:hidden;}
+.tbtn-file input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;}
+.sep{flex:1;}
+.info-box{
+background:var(–s2);border:1px solid var(–border);border-left:3px solid var(–acc3);
+border-radius:var(–r);padding:16px 20px;margin-bottom:20px;
+font-family:‘Space Mono’,monospace;font-size:.68rem;color:var(–muted);line-height:1.9;
+}
+.info-box b{color:var(–acc3);}
+.no-history{
+text-align:center;padding:60px 20px;
+font-family:‘Space Mono’,monospace;font-size:.72rem;color:var(–muted);line-height:2;
+}
+
+/* ── TOAST ── */
+#toast{
+position:fixed;bottom:28px;right:28px;z-index:999;
+background:var(–s3);border:1px solid var(–acc);border-radius:8px;
+padding:12px 20px;font-family:‘Space Mono’,monospace;font-size:.72rem;
+color:var(–acc);opacity:0;transform:translateY(10px);
+transition:all .3s;pointer-events:none;
+}
+#toast.show{opacity:1;transform:translateY(0);}
+</style>
+
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">DashTrack<sub>delivery intelligence</sub></div>
+  </div>
+  <div class="header-right">
+    <div class="live-badge">
+      <div class="dot" id="dot"></div>
+      <span id="statusTxt">No Session</span>
+      <span class="timer-text" id="timerTxt"></span>
+    </div>
+    <button class="btn btn-start" id="sessionBtn" onclick="toggleSession()">START DASH</button>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('dashboard')">Dashboard</button>
+  <button class="tab" onclick="switchTab('history')">History</button>
+  <button class="tab" onclick="switchTab('map')">Heat Map</button>
+  <button class="tab" onclick="switchTab('import')">Import / Export</button>
+</div>
+
+<div id="toast"></div>
+
+<main>
+
+<!-- ══ DASHBOARD ══════════════════════════════════════════ -->
+
+<div class="page active" id="tab-dashboard">
+
+  <div class="stats-row">
+    <div class="sc"><div class="sc-label">Session Earned</div><div class="sc-val g" id="sEarned">$0.00</div><div class="sc-sub">tips + base</div></div>
+    <div class="sc"><div class="sc-label">Miles Driven</div><div class="sc-val b" id="sMiles">0.0</div><div class="sc-sub">this session</div></div>
+    <div class="sc"><div class="sc-label">Tip / Mile</div><div class="sc-val y" id="sTPM">$0.00</div><div class="sc-sub">avg efficiency</div></div>
+    <div class="sc"><div class="sc-label">Earn / Hour</div><div class="sc-val g" id="sEPH">$0.00</div><div class="sc-sub">session rate</div></div>
+    <div class="sc"><div class="sc-label">Deliveries</div><div class="sc-val" id="sCount">0</div><div class="sc-sub">completed</div></div>
+    <div class="sc"><div class="sc-label">Best Tip/Mi</div><div class="sc-val y" id="sBest">—</div><div class="sc-sub">top drop</div></div>
+  </div>
+
+  <div class="grid2">
+    <!-- ADD FORM -->
+    <div class="panel">
+      <div class="panel-title">Log Delivery</div>
+      <div class="fg">
+        <div class="f"><label>Tip ($)</label><input type="number" id="tipI" placeholder="5.00" step="0.01" min="0"/></div>
+        <div class="f"><label>Base Pay ($)</label><input type="number" id="baseI" placeholder="2.50" step="0.01" min="0"/></div>
+        <div class="f"><label>Miles</label><input type="number" id="milesI" placeholder="3.2" step="0.1" min="0"/></div>
+        <div class="f"><label>Restaurant</label><input type="text" id="restI" placeholder="McDonald's"/></div>
+        <div class="f full"><label>Pickup Address</label><input type="text" id="pickI" placeholder="123 Main St, City, State"/></div>
+        <div class="f full"><label>Dropoff Address</label><input type="text" id="dropI" placeholder="456 Oak Ave, City, State"/></div>
+        <button class="add-btn" id="addBtn" onclick="addDelivery()" disabled>+ LOG DELIVERY</button>
+      </div>
+    </div>
+
+```
+<!-- SESSION LOG -->
+<div class="panel">
+  <div class="panel-title">Session Log</div>
+  <div class="dlist" id="dlist">
+    <div class="empty"><div class="empty-icon">🛵</div>Start a dash to begin logging.</div>
+  </div>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- ══ HISTORY ════════════════════════════════════════════ -->
+
+<div class="page" id="tab-history">
+  <div class="toolbar">
+    <span style="font-family:'Bebas Neue',sans-serif;font-size:1.5rem;color:var(--acc);letter-spacing:2px;">All Sessions</span>
+    <div class="sep"></div>
+    <button class="tbtn danger" onclick="clearAllHistory()">Clear All</button>
+  </div>
+  <div id="historyList"><div class="no-history">📂<br/><br/>No sessions saved yet.<br/>Complete a dash to see history here.</div></div>
+</div>
+
+<!-- ══ MAP ════════════════════════════════════════════════ -->
+
+<div class="page" id="tab-map">
+  <div class="panel" style="margin-bottom:0">
+    <div class="panel-title">Delivery Heat Map</div>
+    <div class="map-bar">
+      <button class="mbtn active" id="heatBtn" onclick="setMode('heat')">HEAT MAP</button>
+      <button class="mbtn" id="markBtn" onclick="setMode('markers')">MARKERS</button>
+      <button class="mbtn" onclick="locateMe()">📍 My Location</button>
+      <button class="mbtn" onclick="fitAllPoints()">Fit All</button>
+      <button class="mbtn" onclick="clearMapData()">Clear Session</button>
+    </div>
+    <div id="map"></div>
+    <div style="margin-top:10px;font-family:'Space Mono',monospace;font-size:.62rem;color:var(--muted);">
+      Points auto-plot when you log deliveries with addresses. Heatmap shows all saved history.
+    </div>
+  </div>
+</div>
+
+<!-- ══ IMPORT / EXPORT ════════════════════════════════════ -->
+
+<div class="page" id="tab-import">
+  <div class="info-box">
+    <b>How to get your DoorDash CSV:</b><br/>
+    1. Open <b>dasher.doordash.com</b> in your browser<br/>
+    2. Go to <b>Earnings → Weekly/Monthly</b><br/>
+    3. Look for a <b>"Download"</b> or <b>"Export"</b> button (usually top-right)<br/>
+    4. Save the .csv file, then import it below<br/>
+    <br/>
+    <b>Note:</b> DoorDash's export has limited fields (no tips broken out separately). We'll import what's available and you can fill in gaps.
+  </div>
+
+  <div class="toolbar">
+    <button class="tbtn tbtn-file">
+      📥 Import DoorDash CSV
+      <input type="file" accept=".csv" onchange="importCSV(event)"/>
+    </button>
+    <button class="tbtn" onclick="exportCSV()">📤 Export My Data (CSV)</button>
+    <button class="tbtn" onclick="exportJSON()">💾 Backup (JSON)</button>
+    <button class="tbtn tbtn-file">
+      🔄 Restore Backup
+      <input type="file" accept=".json" onchange="restoreJSON(event)"/>
+    </button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Export Preview</div>
+    <div id="exportPreview" style="font-family:'Space Mono',monospace;font-size:.68rem;color:var(--muted);line-height:1.9;">
+      Your exported CSV will include: Date, Time, Restaurant, Miles, Tip, Base Pay, Total, Tip/Mile, Earn/Hour, Pickup, Dropoff
+    </div>
+  </div>
+</div>
+
+</main>
+
+<script>
+// ══ STATE ════════════════════════════════════════════════
+let sessionActive = false;
+let sessionStart = null;
+let timerInt = null;
+let session = { deliveries: [], startTime: null };
+let allSessions = JSON.parse(localStorage.getItem('dashtrack_sessions') || '[]');
+
+// ══ MAP ══════════════════════════════════════════════════
+let map, heatLayer, markersLayer, mapMode = 'heat', mapReady = false;
+
+function initMap() {
+  if (mapReady) return;
+  mapReady = true;
+  map = L.map('map').setView([39.5, -98.35], 4);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution:'© OpenStreetMap © Carto', maxZoom:18
+  }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+  refreshMapFromStorage();
+}
+
+// ══ TABS ═════════════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.target.classList.add('active');
+  if (name==='map') { setTimeout(initMap, 50); }
+  if (name==='history') renderHistory();
+}
+
+// ══ SESSION ══════════════════════════════════════════════
+function toggleSession() {
+  if (!sessionActive) startSession(); else endSession();
+}
+
+function startSession() {
+  sessionActive = true;
+  sessionStart = Date.now();
+  session = { deliveries: [], startTime: sessionStart };
+  document.getElementById('sessionBtn').textContent = 'END DASH';
+  document.getElementById('sessionBtn').className = 'btn btn-stop';
+  document.getElementById('dot').classList.add('live');
+  document.getElementById('statusTxt').textContent = 'Live';
+  document.getElementById('addBtn').disabled = false;
+  timerInt = setInterval(tickTimer, 1000);
+  renderList(); updateStats();
+}
+
+function endSession() {
+  if (session.deliveries.length === 0) { toast('No deliveries to save.'); return; }
+  sessionActive = false;
+  clearInterval(timerInt);
+  session.endTime = Date.now();
+  session.duration = session.endTime - session.startTime;
+  allSessions.unshift(session);
+  localStorage.setItem('dashtrack_sessions', JSON.stringify(allSessions));
+  document.getElementById('sessionBtn').textContent = 'START DASH';
+  document.getElementById('sessionBtn').className = 'btn btn-start';
+  document.getElementById('dot').classList.remove('live');
+  document.getElementById('statusTxt').textContent = `${session.deliveries.length} saved`;
+  document.getElementById('timerTxt').textContent = '';
+  document.getElementById('addBtn').disabled = true;
+  if (mapReady) refreshMapFromStorage();
+  toast('✓ Session saved!');
+}
+
+function tickTimer() {
+  const e = Date.now() - sessionStart;
+  const h = Math.floor(e/3600000), m = Math.floor((e%3600000)/60000), s = Math.floor((e%60000)/1000);
+  document.getElementById('timerTxt').textContent =
+    `${pad(h)}:${pad(m)}:${pad(s)}`;
+  updateStats();
+}
+const pad = n => String(n).padStart(2,'0');
+
+// ══ ADD DELIVERY ═════════════════════════════════════════
+async function addDelivery() {
+  const tip   = parseFloat(document.getElementById('tipI').value)||0;
+  const base  = parseFloat(document.getElementById('baseI').value)||0;
+  const miles = parseFloat(document.getElementById('milesI').value)||0;
+  const rest  = document.getElementById('restI').value||'Unknown';
+  const pick  = document.getElementById('pickI').value.trim();
+  const drop  = document.getElementById('dropI').value.trim();
+  const total = tip+base;
+  const tpm   = miles>0 ? tip/miles : 0;
+  const ts    = new Date().toISOString();
+  const elapsed = (Date.now()-sessionStart)/3600000;
+  const eph   = elapsed>0 ? total/elapsed : 0;
+
+  const d = {id:Date.now(), ts, rest, tip, base, miles, total, tpm, eph, pick, drop,
+             pickCoords:null, dropCoords:null};
+  session.deliveries.push(d);
+
+  if (pick) geocodeAndPlot(pick, rest, 'pickup', d.id);
+  if (drop) geocodeAndPlot(drop, rest, 'dropoff', d.id);
+
+  clearForm(); renderList(); updateStats();
+  toast('Delivery logged!');
+}
+
+async function geocodeAndPlot(addr, label, type, id) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(addr)}&limit=1`,
+      {headers:{'Accept-Language':'en'}});
+    const data = await r.json();
+    if (!data[0]) return;
+    const lat = parseFloat(data[0].lat), lon = parseFloat(data[0].lon);
+    const d = session.deliveries.find(x=>x.id===id);
+    if (d) { if(type==='pickup') d.pickCoords=[lat,lon]; else d.dropCoords=[lat,lon]; }
+    if (mapReady) plotPoint(lat, lon, label, type);
+  } catch(e){}
+}
+
+function plotPoint(lat, lon, label, type) {
+  const col = type==='pickup' ? '#e8ff47' : '#47c8ff';
+  const icon = L.divIcon({
+    html:`<div style="width:10px;height:10px;border-radius:50%;background:${col};border:2px solid #fff;box-shadow:0 0 8px ${col}"></div>`,
+    className:'',iconSize:[10,10],iconAnchor:[5,5]
+  });
+  L.marker([lat,lon],{icon}).bindPopup(`<b>${label}</b><br/><small>${type}</small>`).addTo(markersLayer);
+  map.setView([lat,lon],13);
+  rebuildHeat();
+}
+
+function rebuildHeat() {
+  if (heatLayer) map.removeLayer(heatLayer);
+  const pts = [];
+  markersLayer.eachLayer(m=>{ const ll=m.getLatLng(); pts.push([ll.lat,ll.lng,0.6]); });
+  if (!pts.length) return;
+  heatLayer = L.heatLayer(pts,{radius:40,blur:30,gradient:{0.2:'#1a1a3a',0.5:'#e8ff47',0.8:'#ff4f6e',1:'#fff'}});
+  if (mapMode==='heat') heatLayer.addTo(map);
+}
+
+function refreshMapFromStorage() {
+  if (!mapReady) return;
+  markersLayer.clearLayers();
+  if (heatLayer) { map.removeLayer(heatLayer); heatLayer=null; }
+  allSessions.forEach(sess => {
+    sess.deliveries.forEach(d => {
+      if (d.pickCoords) plotPoint(...d.pickCoords, d.rest, 'pickup');
+      if (d.dropCoords) plotPoint(...d.dropCoords, d.rest, 'dropoff');
+    });
+  });
+  // also current session
+  session.deliveries.forEach(d => {
+    if (d.pickCoords) plotPoint(...d.pickCoords, d.rest, 'pickup');
+    if (d.dropCoords) plotPoint(...d.dropCoords, d.rest, 'dropoff');
+  });
+}
+
+function setMode(m) {
+  mapMode = m;
+  document.getElementById('heatBtn').classList.toggle('active', m==='heat');
+  document.getElementById('markBtn').classList.toggle('active', m==='markers');
+  if (m==='heat') { markersLayer.remove(); if(heatLayer) heatLayer.addTo(map); }
+  else { if(heatLayer) map.removeLayer(heatLayer); markersLayer.addTo(map); }
+}
+function locateMe() {
+  navigator.geolocation?.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],14));
+}
+function fitAllPoints() {
+  const pts=[];
+  markersLayer.eachLayer(m=>pts.push(m.getLatLng()));
+  if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.1));
+}
+function clearMapData() {
+  markersLayer.clearLayers();
+  if(heatLayer){map.removeLayer(heatLayer);heatLayer=null;}
+}
+
+// ══ RENDER LIST ══════════════════════════════════════════
+function renderList() {
+  const el = document.getElementById('dlist');
+  if (!session.deliveries.length) {
+    el.innerHTML=`<div class="empty"><div class="empty-icon">🛵</div>No deliveries yet.</div>`; return;
+  }
+  el.innerHTML = [...session.deliveries].reverse().map(d=>`
+    <div class="di">
+      <div class="di-info">
+        <div class="di-name">${d.rest}</div>
+        <div class="di-meta">${fmtTime(d.ts)} · ${d.miles} mi</div>
+        <div class="badges">
+          <span class="badge g">+$${d.total.toFixed(2)}</span>
+          <span class="badge y">$${d.tpm.toFixed(2)}/mi</span>
+          <span class="badge b">$${d.eph.toFixed(2)}/hr</span>
+          <span class="badge">tip $${d.tip.toFixed(2)}</span>
+        </div>
+      </div>
+      <button class="di-del" onclick="removeDelivery(${d.id})">✕</button>
+    </div>`).join('');
+}
+
+function removeDelivery(id) {
+  session.deliveries = session.deliveries.filter(d=>d.id!==id);
+  renderList(); updateStats();
+}
+
+// ══ STATS ════════════════════════════════════════════════
+function updateStats() {
+  const ds = session.deliveries;
+  const earned = ds.reduce((s,d)=>s+d.total,0);
+  const miles  = ds.reduce((s,d)=>s+d.miles,0);
+  const tips   = ds.reduce((s,d)=>s+d.tip,0);
+  const tpm    = miles>0 ? tips/miles : 0;
+  const elapsed= sessionActive ? (Date.now()-sessionStart)/3600000 : 0;
+  const eph    = elapsed>0 ? earned/elapsed : 0;
+  const best   = ds.length ? Math.max(...ds.map(d=>d.tpm)) : null;
+  document.getElementById('sEarned').textContent = `$${earned.toFixed(2)}`;
+  document.getElementById('sMiles').textContent  = miles.toFixed(1);
+  document.getElementById('sTPM').textContent    = `$${tpm.toFixed(2)}`;
+  document.getElementById('sEPH').textContent    = `$${eph.toFixed(2)}`;
+  document.getElementById('sCount').textContent  = ds.length;
+  document.getElementById('sBest').textContent   = best!==null ? `$${best.toFixed(2)}` : '—';
+}
+
+// ══ HISTORY ══════════════════════════════════════════════
+function renderHistory() {
+  const el = document.getElementById('historyList');
+  if (!allSessions.length) {
+    el.innerHTML=`<div class="no-history">📂<br/><br/>No sessions saved yet.</div>`; return;
+  }
+  el.innerHTML = allSessions.map((s,i) => {
+    const earned = s.deliveries.reduce((x,d)=>x+d.total,0);
+    const miles  = s.deliveries.reduce((x,d)=>x+d.miles,0);
+    const dur    = s.duration ? fmtDur(s.duration) : '—';
+    const eph    = s.duration>0 ? (earned/(s.duration/3600000)).toFixed(2) : '—';
+    const date   = new Date(s.startTime).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+    return `
+    <div class="session-card">
+      <div class="sc-head" onclick="toggleHistory(${i})">
+        <div>
+          <div class="sc-date">${date}</div>
+          <div class="sc-summary">${s.deliveries.length} deliveries · $${earned.toFixed(2)} · ${miles.toFixed(1)} mi · ${dur} · $${eph}/hr</div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <button class="tbtn" style="font-size:.6rem;padding:5px 10px" onclick="event.stopPropagation();exportSessionCSV(${i})">CSV</button>
+          <button class="tbtn danger" style="font-size:.6rem;padding:5px 10px" onclick="event.stopPropagation();deleteSession(${i})">Delete</button>
+          <span class="sc-chevron" id="chev-${i}">▼</span>
+        </div>
+      </div>
+      <div class="sc-body" id="sb-${i}">
+        <table class="sc-table">
+          <tr><th>TIME</th><th>RESTAURANT</th><th>MILES</th><th>TIP</th><th>BASE</th><th>TOTAL</th><th>$/MI</th></tr>
+          ${s.deliveries.map(d=>`
+            <tr>
+              <td>${fmtTime(d.ts)}</td>
+              <td>${d.rest}</td>
+              <td>${d.miles}</td>
+              <td>$${d.tip.toFixed(2)}</td>
+              <td>$${d.base.toFixed(2)}</td>
+              <td style="color:var(--green)">$${d.total.toFixed(2)}</td>
+              <td style="color:var(--acc)">$${d.tpm.toFixed(2)}</td>
+            </tr>`).join('')}
+        </table>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleHistory(i) {
+  const body = document.getElementById('sb-'+i);
+  const chev = document.getElementById('chev-'+i);
+  body.classList.toggle('open');
+  chev.classList.toggle('open');
+}
+
+function deleteSession(i) {
+  if (!confirm('Delete this session?')) return;
+  allSessions.splice(i,1);
+  localStorage.setItem('dashtrack_sessions',JSON.stringify(allSessions));
+  renderHistory();
+  if (mapReady) refreshMapFromStorage();
+  toast('Session deleted.');
+}
+
+function clearAllHistory() {
+  if (!confirm('Clear ALL session history? This cannot be undone.')) return;
+  allSessions = [];
+  localStorage.setItem('dashtrack_sessions','[]');
+  renderHistory();
+  if (mapReady) refreshMapFromStorage();
+  toast('History cleared.');
+}
+
+// ══ CSV EXPORT ═══════════════════════════════════════════
+function exportCSV() {
+  const rows = [['Date','Time','Restaurant','Miles','Tip','Base Pay','Total','Tip/Mile','Earn/Hour','Pickup','Dropoff']];
+  allSessions.forEach(s => {
+    s.deliveries.forEach(d => {
+      const dt = new Date(d.ts);
+      rows.push([dt.toLocaleDateString(), dt.toLocaleTimeString(), d.rest, d.miles,
+        d.tip.toFixed(2), d.base.toFixed(2), d.total.toFixed(2),
+        d.tpm.toFixed(2), d.eph.toFixed(2), d.pick||'', d.drop||'']);
+    });
+  });
+  downloadFile(rows.map(r=>r.map(v=>`"${v}"`).join(',')).join('\n'), 'dashtrack_export.csv', 'text/csv');
+  toast('CSV exported!');
+}
+
+function exportSessionCSV(i) {
+  const s = allSessions[i];
+  const rows = [['Date','Time','Restaurant','Miles','Tip','Base Pay','Total','Tip/Mile']];
+  s.deliveries.forEach(d => {
+    const dt = new Date(d.ts);
+    rows.push([dt.toLocaleDateString(), dt.toLocaleTimeString(), d.rest, d.miles,
+      d.tip.toFixed(2), d.base.toFixed(2), d.total.toFixed(2), d.tpm.toFixed(2)]);
+  });
+  const date = new Date(s.startTime).toISOString().slice(0,10);
+  downloadFile(rows.map(r=>r.map(v=>`"${v}"`).join(',')).join('\n'), `dashtrack_${date}.csv`, 'text/csv');
+  toast('Session CSV exported!');
+}
+
+// ══ JSON BACKUP ══════════════════════════════════════════
+function exportJSON() {
+  downloadFile(JSON.stringify(allSessions,null,2), 'dashtrack_backup.json', 'application/json');
+  toast('Backup downloaded!');
+}
+
+function restoreJSON(e) {
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!Array.isArray(data)) throw new Error();
+      allSessions = data;
+      localStorage.setItem('dashtrack_sessions',JSON.stringify(allSessions));
+      renderHistory();
+      if (mapReady) refreshMapFromStorage();
+      toast('✓ Backup restored!');
+    } catch { toast('Invalid backup file.'); }
+  };
+  reader.readAsText(file);
+}
+
+// ══ DOORDASH CSV IMPORT ══════════════════════════════════
+function importCSV(e) {
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const lines = ev.target.result.split('\n').filter(l=>l.trim());
+      const headers = lines[0].split(',').map(h=>h.replace(/"/g,'').trim().toLowerCase());
+      const imported = [];
+      for (let i=1;i<lines.length;i++) {
+        const vals = lines[i].split(',').map(v=>v.replace(/"/g,'').trim());
+        const row = {};
+        headers.forEach((h,j)=>row[h]=vals[j]||'');
+        // Try to map common DoorDash column names
+        const total = parseFloat(row['total pay']||row['total']||row['earnings']||row['amount']||0);
+        const miles = parseFloat(row['miles']||row['distance']||row['mileage']||0);
+        const rest  = row['merchant']||row['restaurant']||row['store']||'DoorDash Order';
+        const ts    = row['date']||row['delivery date']||new Date().toISOString();
+        if (total>0||miles>0) {
+          imported.push({id:Date.now()+i, ts, rest, tip:0, base:total, miles, total,
+            tpm:miles>0?total/miles:0, eph:0, pick:'', drop:'', pickCoords:null, dropCoords:null});
+        }
+      }
+      if (!imported.length) { toast('No valid rows found. Check column names.'); return; }
+      const sess = {deliveries:imported, startTime:Date.now(), endTime:Date.now(), duration:0};
+      allSessions.unshift(sess);
+      localStorage.setItem('dashtrack_sessions',JSON.stringify(allSessions));
+      toast(`✓ Imported ${imported.length} deliveries!`);
+      renderHistory();
+    } catch(err) { toast('Error parsing CSV. Check format.'); }
+  };
+  reader.readAsText(file);
+}
+
+// ══ UTILS ════════════════════════════════════════════════
+function clearForm() {
+  ['tipI','baseI','milesI','restI','pickI','dropI'].forEach(id=>document.getElementById(id).value='');
+}
+function fmtTime(ts) {
+  return new Date(ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+}
+function fmtDur(ms) {
+  const h=Math.floor(ms/3600000),m=Math.floor((ms%3600000)/60000);
+  return h>0?`${h}h ${m}m`:`${m}m`;
+}
+function downloadFile(content, name, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content],{type}));
+  a.download = name; a.click();
+}
+let toastTimer;
+function toast(msg) {
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),2800);
+}
+</script>
+
+</body>
+</html>
